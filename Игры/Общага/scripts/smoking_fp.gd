@@ -135,47 +135,43 @@ func _make_smoke_particles(amount: int, lifetime: float, smin: float, smax: floa
 
 
 func handle_event(event: InputEvent) -> bool:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	if event.is_action_pressed(&"dorm_drag"):
 		if _state == State.LIT:
 			_exhale_released = false
 			_play(State.DRAGGING, &"затяжка", 0.12)
 			return true
 		return _state in [State.DRAGGING, State.FLICKING]
-	if not (event is InputEventKey and event.pressed and not event.echo):
-		return false
-	match event.physical_keycode:
-		KEY_1:
-			if _state == State.HIDDEN:
-				_rig.show()
-				_t = 0.0
-				_play(State.DRAWING, &"достать_пачку")
+	if event.is_action_pressed(&"dorm_pack"):
+		if _state == State.HIDDEN:
+			_rig.show()
+			_t = 0.0
+			_play(State.DRAWING, &"достать_пачку")
+		return true
+	if event.is_action_pressed(&"dorm_interact"):
+		if _state == State.PACK:
+			_play(State.EXTRACTING, &"вынуть_сигарету", 0.12)
 			return true
-		KEY_E:
-			if _state == State.PACK:
-				_play(State.EXTRACTING, &"вынуть_сигарету", 0.12)
-				return true
-			if _state == State.UNLIT:
-				_play(State.LIGHTING, &"поджечь_сигарету", 0.12)
-				return true
-			return _state in [State.DRAWING, State.EXTRACTING, State.LIGHTING, State.STOWING]
-		KEY_G:
-			if _state == State.LIT:
-				_ash_released = false
-				_play(State.FLICKING, &"стряхнуть_пепел", 0.12)
-				return true
-		KEY_C:
-			match _state:
-				State.PACK:
-					_play(State.STOWING, &"убрать_пачку", 0.08)
-				State.UNLIT, State.LIT:
-					_play(State.STOWING, &"убрать_сигарету", 0.08)
-				State.HIDDEN:
-					return false
-				State.STOWING:
-					pass
-				_:
-					put_away()
+		if _state == State.UNLIT:
+			_play(State.LIGHTING, &"поджечь_сигарету", 0.12)
 			return true
+		return _state in [State.DRAWING, State.EXTRACTING, State.LIGHTING, State.STOWING]
+	if event.is_action_pressed(&"dorm_ash") and _state == State.LIT:
+		_ash_released = false
+		_play(State.FLICKING, &"стряхнуть_пепел", 0.12)
+		return true
+	if event.is_action_pressed(&"dorm_stow"):
+		match _state:
+			State.PACK:
+				_play(State.STOWING, &"убрать_пачку", 0.08)
+			State.UNLIT, State.LIT:
+				_play(State.STOWING, &"убрать_сигарету", 0.08)
+			State.HIDDEN:
+				return false
+			State.STOWING:
+				pass
+			_:
+				put_away()
+		return true
 	return false
 
 

@@ -3,10 +3,6 @@ extends Node3D
 
 var camera: Camera3D
 var smoking: Node3D
-var hint: Label
-var help_button: Button
-var winter_button: Button
-var garland_button: Button
 var winter_controller: Node3D
 var garland_menu: Control
 var trees: Array[Node3D] = []
@@ -40,7 +36,6 @@ var shot_frames := 30
 var preset := 1
 var player: CharacterBody3D
 var walk_enabled := true
-var interaction_hint: Label
 var interactables: Array[Node3D] = []
 var status_hint: Label
 var status_time := 0.0
@@ -63,7 +58,10 @@ const ASGARD_EMISSION_TEXTURES := {
 const SAVE_PATH := "user://walk.cfg"
 var video_settings_path := "user://video.cfg"
 var ps2_effect: CanvasLayer
-var ps2_button: CheckButton
+var controls_settings_path := "user://controls.cfg"
+const Controls := preload("res://scripts/controls.gd")
+var controls: Controls
+var settings_menu: Control
 
 const VIEWS := [
 	[Vector3(0.75, 1.62, -1.6), Vector3(4.6, 1.3, -1.6)],
@@ -83,6 +81,7 @@ const VIEWS := [
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
+	controls = Controls.new(controls_settings_path)
 	daylight_prototype_v2 = args.has("--daylight-prototype-v2")
 	daylight_prototype = daylight_prototype_v2 or args.has("--daylight-prototype")
 	for arg in args:
@@ -156,7 +155,6 @@ func _ready() -> void:
 	add_child(courtyard_path)
 	_build_courtyard_lights()
 	_build_accent_lighting()
-	_set_fast_lights(args.has("--fast-lights"))
 	winter_controller = preload("res://scripts/winter_mode.gd").new()
 	winter_controller.name = "ЗимнийРежим"
 	add_child(winter_controller)
@@ -191,72 +189,19 @@ func _ready() -> void:
 	garland_menu.room = self
 	garland_menu.winter = winter_controller
 	layer.add_child(garland_menu)
-	hint = Label.new()
-	hint.position = Vector2(20, 18)
-	hint.add_theme_color_override("font_shadow_color", Color.BLACK)
-	hint.add_theme_constant_override("shadow_offset_x", 1)
-	hint.add_theme_constant_override("shadow_offset_y", 1)
-	if walk_enabled:
-		hint.text = "WASD / стрелки — идти · Клик — захват мыши · Shift — бежать · Пробел — прыжок · Ctrl — присесть · E — взаимодействовать\n2 — у кровати · 3 — на лоджию · 4 — у двери · 5 — комната · Esc — отпустить мышь · F11 — полный экран\nF5 — сохранить · F9 — загрузить · L — день / вечер / ночь · N — цвет ночника · B — подсветка · P — облегчённый свет\n1 — достать пачку · E — вынуть / поджечь сигарету · ЛКМ — затяжка · G — стряхнуть пепел · C — убрать"
-	else:
-		hint.text = "Осмотр · Клик — мышь · WASD — движение · Q/E — вниз/вверх · Shift — быстрее\n1 — комната · 2 — от кровати · 3 — лоджия · 4 — у двери · Esc — отпустить мышь"
-	layer.add_child(hint)
-	hint.hide()
-	help_button = Button.new()
-	help_button.position = Vector2(1020, 18)
-	help_button.size = Vector2(240, 38)
-	help_button.text = "Управление [H]"
-	help_button.tooltip_text = "Показать/скрыть управление. Esc — освободить мышь для нажатия кнопки."
-	help_button.focus_mode = Control.FOCUS_NONE
-	help_button.pressed.connect(_toggle_help)
-	layer.add_child(help_button)
-	winter_button = Button.new()
-	winter_button.position = Vector2(1020, 64)
-	winter_button.size = Vector2(240, 38)
-	winter_button.text = "Зимний режим: Выкл"
-	winter_button.tooltip_text = "Включить или выключить зимний режим. Esc — освободить мышь."
-	winter_button.focus_mode = Control.FOCUS_NONE
-	winter_button.pressed.connect(_toggle_winter)
-	layer.add_child(winter_button)
-	garland_button = Button.new()
-	garland_button.position = Vector2(1020, 110)
-	garland_button.size = Vector2(240, 38)
-	garland_button.text = "Режимы гирлянд"
-	garland_button.tooltip_text = "Открыть меню режимов и яркости гирлянд."
-	garland_button.focus_mode = Control.FOCUS_NONE
-	garland_button.pressed.connect(_open_garland_menu)
-	garland_button.hide()
-	layer.add_child(garland_button)
-	ps2_button = CheckButton.new()
-	ps2_button.position = Vector2(1020, 156)
-	ps2_button.size = Vector2(240, 38)
-	ps2_button.text = "Графика: PS2"
-	ps2_button.tooltip_text = "Консольная картинка без дымки. Esc — освободить мышь."
-	ps2_button.focus_mode = Control.FOCUS_NONE
-	ps2_button.set_pressed_no_signal(ps2_effect.visible)
-	ps2_button.toggled.connect(_set_ps2_enabled)
-	layer.add_child(ps2_button)
-	interaction_hint = Label.new()
-	interaction_hint.position = Vector2(0, 390)
-	interaction_hint.size = Vector2(1280, 40)
-	interaction_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	interaction_hint.add_theme_color_override("font_shadow_color", Color.BLACK)
-	interaction_hint.add_theme_constant_override("shadow_offset_x", 2)
-	interaction_hint.add_theme_constant_override("shadow_offset_y", 2)
-	layer.add_child(interaction_hint)
+	garland_menu.process_mode = Node.PROCESS_MODE_ALWAYS
+	settings_menu = preload("res://scripts/settings_menu.gd").new()
+	settings_menu.room = self
+	settings_menu.controls = controls
+	layer.add_child(settings_menu)
 	status_hint = Label.new()
 	status_hint.position = Vector2(20, 625)
 	status_hint.add_theme_color_override("font_shadow_color", Color.BLACK)
 	status_hint.add_theme_constant_override("shadow_offset_x", 2)
 	status_hint.add_theme_constant_override("shadow_offset_y", 2)
 	layer.add_child(status_hint)
-	var crosshair := Label.new()
-	crosshair.text = "+"
-	crosshair.position = Vector2(635, 348)
-	layer.add_child(crosshair)
-	crosshair.visible = walk_enabled
-	for label in [hint, interaction_hint, crosshair, status_hint]:
-		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status_hint.hide()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--view="): preset = clampi(int(arg.substr(7)), 1, VIEWS.size())
 		elif arg.begins_with("--shot="): shot_path = arg.substr(7)
@@ -271,10 +216,13 @@ func _ready() -> void:
 	if not shot_path.is_empty(): layer.hide()
 	if walk_enabled:
 		call_deferred("_verify_initial_spawn")
-		# Игра готова к ходьбе сразу, без переключения ракурса или первого клика.
-		# При Esc курсор освобождается для кнопки «Управление».
 		if DisplayServer.get_name() != "headless":
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			_capture_mouse()
+
+func _capture_mouse() -> void:
+	if player != null:
+		player.ignore_capture_motion = true
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _setup_ps2_display(args: PackedStringArray) -> void:
 	# Draw after 3D, but before the existing HUD canvas. This never changes world fog.
@@ -296,12 +244,33 @@ func _setup_ps2_display(args: PackedStringArray) -> void:
 	ps2_effect.visible = stored if stored is bool else true
 	if args.has("--ps2"): ps2_effect.visible = true
 	if args.has("--no-ps2"): ps2_effect.visible = false
+	_set_fast_lights(args.has("--fast-lights") or config.get_value("video", "fast_lights", false) == true)
+	if walk_enabled and config.get_value("video", "fullscreen", false) == true:
+		_apply_fullscreen(true)
 
 func _set_ps2_enabled(enabled: bool) -> void:
 	ps2_effect.visible = enabled
+	_save_video_setting("ps2", enabled)
+
+func _set_fast_lights_preference(enabled: bool) -> void:
+	_set_fast_lights(enabled)
+	_save_video_setting("fast_lights", enabled)
+
+func _set_fullscreen(enabled: bool) -> void:
+	_apply_fullscreen(enabled)
+	_save_video_setting("fullscreen", enabled)
+
+func _apply_fullscreen(enabled: bool) -> void:
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if enabled else DisplayServer.WINDOW_MODE_WINDOWED)
+
+func _is_fullscreen() -> bool:
+	return DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+
+func _save_video_setting(key: String, enabled: bool) -> void:
 	var config := ConfigFile.new()
 	config.load(video_settings_path)
-	config.set_value("video", "ps2", enabled)
+	config.set_value("video", key, enabled)
 	if config.save(video_settings_path) != OK:
 		_show_status("Не удалось сохранить настройку графики")
 
@@ -400,18 +369,8 @@ func _set_winter(value: bool) -> void:
 	if winter_controller == null: return
 	winter_controller.set_enabled(value)
 	courtyard_path.set_winter(value)
-	if winter_button != null:
-		winter_button.text = "Зимний режим: Вкл" if value else "Зимний режим: Выкл"
-	if garland_button != null:
-		garland_button.visible = value
 	if not value and garland_menu != null and garland_menu.visible:
 		garland_menu._close()
-
-func _toggle_winter() -> void:
-	if winter_controller == null: return
-	var next: bool = not winter_controller.enabled
-	_set_winter(next)
-	_show_status("Зимний режим включён" if next else "Зимний режим выключен")
 
 func _open_garland_menu() -> void:
 	if garland_menu != null and winter_controller != null and winter_controller.enabled:
@@ -626,74 +585,74 @@ func _cycle_strip() -> void:
 	_update_accent_lighting()
 	_show_status("Подсветка: " + STRIP_NAMES[strip_mode])
 
-func _toggle_help() -> void:
-	hint.visible = not hint.visible
-	help_button.text = "Скрыть управление [H]" if hint.visible else "Управление [H]"
-
 func _menu_open() -> bool:
-	return (lamp_menu != null and lamp_menu.visible) or (garland_menu != null and garland_menu.visible)
+	return lamp_menu.visible or garland_menu.visible or settings_menu.visible
 
 func _input(event: InputEvent) -> void:
-	if lamp_menu == null or _menu_open(): return
-	if smoking != null and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and smoking.handle_event(event):
-		get_viewport().set_input_as_handled()
+	if _menu_open():
 		return
-	if player != null and player.resting.is_empty() and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var target := _interaction_target() as Area3D
-		if target != null and target in room_controls and target.kind == "lamp":
-			lamp_menu.open()
-			get_viewport().set_input_as_handled()
-			return
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_N:
-			_cycle_lamp_color()
-			get_viewport().set_input_as_handled()
-		elif event.physical_keycode == KEY_B:
-			_cycle_strip()
-			get_viewport().set_input_as_handled()
-		elif event.physical_keycode == KEY_P:
-			_set_fast_lights(not fast_lights)
-			_show_status("Облегчённый свет включён" if fast_lights else "Облегчённый свет выключен")
-			get_viewport().set_input_as_handled()
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_L:
-		_set_lighting(lighting_mode + 1)
-		_show_status(["Дневной свет", "Вечерний свет", "Ночник"][lighting_mode])
-		get_viewport().set_input_as_handled()
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_H:
-		_toggle_help()
+	if Controls.escape(event) or event.is_action_pressed(&"dorm_controls"):
+		status_hint.hide()
+		settings_menu.open(event.is_action_pressed(&"dorm_controls"))
 		get_viewport().set_input_as_handled()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _menu_open(): return
-	if player != null:
-		if event is InputEventKey and event.pressed and not event.echo:
-			if event.physical_keycode == KEY_F5:
-				_show_status("Сохранено" if save_walk() == OK else "Не удалось сохранить")
-			elif event.physical_keycode == KEY_F9:
-				var result := load_walk()
-				_show_status("Сохранение загружено" if result == OK else ("Сохранения пока нет" if result == ERR_FILE_NOT_FOUND else "Не удалось загрузить сохранение"))
-		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			if not player.resting.is_empty():
-				if not player.leave_rest(): _show_status("Место для вставания занято")
-			else:
-				var item := _interaction_target()
-				if item != null: item.toggle()
-		if event is InputEventKey and event.pressed and not event.echo:
-			if event.physical_keycode == KEY_5:
-				_set_view(1)
-			elif event.physical_keycode >= KEY_2 and event.physical_keycode <= KEY_4:
-				_set_view(event.physical_keycode - KEY_1 + 1)
+	if _menu_open():
 		return
-	if event is InputEventMouseButton and event.pressed:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	elif event is InputEventKey and event.pressed:
-		if event.physical_keycode == KEY_ESCAPE:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		elif event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_4:
-			_set_view(event.physical_keycode - KEY_1 + 1)
-	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if event.is_action_pressed(&"dorm_fullscreen"):
+		_set_fullscreen(not _is_fullscreen())
+	elif event.is_action_pressed(&"dorm_lamp_color"):
+		_cycle_lamp_color()
+	elif event.is_action_pressed(&"dorm_strip"):
+		_cycle_strip()
+	elif event.is_action_pressed(&"dorm_fast_lights"):
+		_set_fast_lights_preference(not fast_lights)
+		_show_status("Облегчённые тени включены" if fast_lights else "Облегчённые тени выключены")
+	elif event.is_action_pressed(&"dorm_lighting"):
+		_set_lighting(lighting_mode + 1)
+		_show_status(["Дневной свет", "Вечерний свет", "Ночной свет"][lighting_mode])
+	elif event.is_action_pressed(&"dorm_view_bed"):
+		_set_view(2)
+	elif event.is_action_pressed(&"dorm_view_balcony"):
+		_set_view(3)
+	elif event.is_action_pressed(&"dorm_view_door"):
+		_set_view(4)
+	elif event.is_action_pressed(&"dorm_view_room" if walk_enabled else &"dorm_inspect_room"):
+		_set_view(1)
+	elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		if event is InputEventMouseButton and event.is_pressed():
+			_capture_mouse()
+	elif walk_enabled:
+		_walk_input(event)
+	elif event is InputEventMouseMotion:
 		camera.rotation.y -= event.relative.x * 0.0025
 		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * 0.0025, -1.5, 1.5)
+
+func _walk_input(event: InputEvent) -> void:
+	if smoking.handle_event(event):
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed(&"dorm_save"):
+		_show_status("Сохранено" if save_walk() == OK else "Не удалось сохранить")
+	elif event.is_action_pressed(&"dorm_load"):
+		var result := load_walk()
+		_show_status("Сохранение загружено" if result == OK else ("Сохранения пока нет" if result == ERR_FILE_NOT_FOUND else "Не удалось загрузить сохранение"))
+	elif event.is_action_pressed(&"dorm_jump"):
+		if player.resting.is_empty():
+			player.jump_queued = true
+		elif not player.leave_rest():
+			_show_status("Место для вставания занято")
+	elif event.is_action_pressed(&"dorm_interact"):
+		if player.resting.is_empty():
+			var item := _interaction_target()
+			if item != null:
+				item.toggle()
+		elif not player.leave_rest():
+			_show_status("Место для вставания занято")
+	elif event.is_action_pressed(&"dorm_lamp") and player.resting.is_empty():
+		var target := _interaction_target() as Area3D
+		if target != null and target in room_controls and target.kind == "lamp":
+			lamp_menu.open()
 
 func _process(delta: float) -> void:
 	if camera == null: return
@@ -707,20 +666,13 @@ func _process(delta: float) -> void:
 		return
 	status_time = maxf(0, status_time - delta)
 	status_hint.visible = status_time > 0
-	if player != null:
-		var item := _interaction_target() if player.resting.is_empty() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else null
-		interaction_hint.text = "E / Пробел — встать" if not player.resting.is_empty() else (item.prompt() if item != null else "")
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not _menu_open():
-			var smoking_prompt: String = smoking.interaction_prompt()
-			if not smoking_prompt.is_empty():
-				interaction_hint.text = smoking_prompt
+	if player != null or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or _menu_open():
 		return
-	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: return
 	var direction := Vector3(
-		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
-		float(Input.is_physical_key_pressed(KEY_E)) - float(Input.is_physical_key_pressed(KEY_Q)),
-		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
-	var speed := 7.0 if Input.is_physical_key_pressed(KEY_SHIFT) else 1.7
+		Input.get_axis(&"dorm_left", &"dorm_right"),
+		Input.get_axis(&"dorm_camera_down", &"dorm_camera_up"),
+		Input.get_axis(&"dorm_forward", &"dorm_back"))
+	var speed := 7.0 if Input.is_action_pressed(&"dorm_run") else 1.7
 	camera.position += camera.basis * direction.normalized() * speed * minf(delta, 0.1)
 
 func _build_collisions(room: Node) -> void:

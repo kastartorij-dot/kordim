@@ -130,9 +130,10 @@ func open() -> void:
 
 func _close() -> void:
 	hide()
-	if room != null and room.player != null:
-		room.player.ignore_capture_motion = true
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if room != null and get_tree().paused:
+		room.settings_menu.return_from_garland()
+	elif room != null and room.player != null:
+		room._capture_mouse()
 
 func _input(event: InputEvent) -> void:
 	if visible and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:

@@ -30,28 +30,12 @@ func _ready() -> void:
 	safe_margin = 0.005
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed:
-		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-			ignore_capture_motion = true
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	elif event is InputEventKey and event.pressed:
-		if event.physical_keycode == KEY_ESCAPE:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		elif event.physical_keycode == KEY_SPACE and not event.echo:
-			if not resting.is_empty(): leave_rest()
-			else: jump_queued = true
-		elif event.physical_keycode == KEY_F11:
-			var fullscreen := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if fullscreen else DisplayServer.WINDOW_MODE_FULLSCREEN)
-	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and camera != null:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and camera != null:
 		if ignore_capture_motion:
 			ignore_capture_motion = false
 			return
 		rotation.y -= event.relative.x * 0.0025
 		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * 0.0025, -1.45, 1.45)
-
-func _key(a: Key, b: Key) -> float:
-	return float(Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(b))
 
 func can_stand_at(at: Transform3D) -> bool:
 	var query := PhysicsShapeQueryParameters3D.new()
@@ -118,17 +102,18 @@ func reset_posture() -> void:
 
 func _physics_process(delta: float) -> void:
 	if not resting.is_empty(): return
-	set_crouched(Input.is_physical_key_pressed(KEY_CTRL))
+	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	set_crouched(captured and Input.is_action_pressed(&"dorm_crouch"))
 	camera.position.y = move_toward(camera.position.y, 0.95 if crouched else EYE_HEIGHT, delta * 4)
 	var direction := Vector3.ZERO
-	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		direction = basis * Vector3(_key(KEY_D, KEY_RIGHT) - _key(KEY_A, KEY_LEFT), 0,
-			_key(KEY_S, KEY_DOWN) - _key(KEY_W, KEY_UP))
-	var speed := 0.8 if crouched else (RUN_SPEED if Input.is_physical_key_pressed(KEY_SHIFT) else WALK_SPEED)
+	if captured:
+		direction = basis * Vector3(Input.get_axis(&"dorm_left", &"dorm_right"), 0,
+			Input.get_axis(&"dorm_forward", &"dorm_back"))
+	var speed := 0.8 if crouched else (RUN_SPEED if Input.is_action_pressed(&"dorm_run") else WALK_SPEED)
 	velocity.x = move_toward(velocity.x, direction.normalized().x * speed, 12 * delta)
 	velocity.z = move_toward(velocity.z, direction.normalized().z * speed, 12 * delta)
 	if is_on_floor():
-		if jump_queued and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if jump_queued and captured:
 			velocity.y = JUMP_SPEED
 	else:
 		velocity.y -= 9.8 * delta
