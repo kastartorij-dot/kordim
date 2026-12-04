@@ -61,6 +61,9 @@ const ASGARD_EMISSION_TEXTURES := {
  "асгард_вентфасад": preload("res://textures/фасад_асгард_стена_свечение.png"),
 }
 const SAVE_PATH := "user://walk.cfg"
+var video_settings_path := "user://video.cfg"
+var ps2_effect: CanvasLayer
+var ps2_button: CheckButton
 
 const VIEWS := [
 	[Vector3(0.75, 1.62, -1.6), Vector3(4.6, 1.3, -1.6)],
@@ -178,6 +181,7 @@ func _ready() -> void:
 		camera.add_child(smoking)
 	else:
 		add_child(camera)
+	_setup_ps2_display(args)
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	lamp_menu = preload("res://scripts/lamp_menu.gd").new()
@@ -223,6 +227,15 @@ func _ready() -> void:
 	garland_button.pressed.connect(_open_garland_menu)
 	garland_button.hide()
 	layer.add_child(garland_button)
+	ps2_button = CheckButton.new()
+	ps2_button.position = Vector2(1020, 156)
+	ps2_button.size = Vector2(240, 38)
+	ps2_button.text = "Графика: PS2"
+	ps2_button.tooltip_text = "Консольная картинка без дымки. Esc — освободить мышь."
+	ps2_button.focus_mode = Control.FOCUS_NONE
+	ps2_button.set_pressed_no_signal(ps2_effect.visible)
+	ps2_button.toggled.connect(_set_ps2_enabled)
+	layer.add_child(ps2_button)
 	interaction_hint = Label.new()
 	interaction_hint.position = Vector2(0, 390)
 	interaction_hint.size = Vector2(1280, 40)
@@ -262,6 +275,35 @@ func _ready() -> void:
 		# При Esc курсор освобождается для кнопки «Управление».
 		if DisplayServer.get_name() != "headless":
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _setup_ps2_display(args: PackedStringArray) -> void:
+	# Draw after 3D, but before the existing HUD canvas. This never changes world fog.
+	ps2_effect = CanvasLayer.new()
+	ps2_effect.name = "PS2Display"
+	ps2_effect.layer = -1
+	add_child(ps2_effect)
+	var overlay := ColorRect.new()
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var post := ShaderMaterial.new()
+	post.shader = preload("res://textures/ps2_display.gdshader")
+	overlay.material = post
+	ps2_effect.add_child(overlay)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var config := ConfigFile.new()
+	config.load(video_settings_path)
+	var stored: Variant = config.get_value("video", "ps2", true)
+	ps2_effect.visible = stored if stored is bool else true
+	if args.has("--ps2"): ps2_effect.visible = true
+	if args.has("--no-ps2"): ps2_effect.visible = false
+
+func _set_ps2_enabled(enabled: bool) -> void:
+	ps2_effect.visible = enabled
+	var config := ConfigFile.new()
+	config.load(video_settings_path)
+	config.set_value("video", "ps2", enabled)
+	if config.save(video_settings_path) != OK:
+		_show_status("Не удалось сохранить настройку графики")
 
 func _verify_initial_spawn() -> void:
 	# После физического тика коллизии импортированной GLB уже зарегистрированы.
